@@ -13,6 +13,16 @@ from pgs_exports.PGSFtpGenerator import PGSFtpGenerator
 large_publication_ids_list = ['PGP000244', 'PGP000263', 'PGP000332', 'PGP000393', 'PGP000835']
 
 
+def _fetch_json(url):
+    """Retry a temporary service outage before decoding the response."""
+    for attempt in range(3):
+        response = requests.get(url)
+        if response.status_code != 503 or attempt == 2:
+            response.raise_for_status()
+            return response.json()
+        time.sleep(2 ** attempt)
+
+
 def rest_api_call(url, endpoint, parameters=None):
     """"
     Generic method to perform REST API calls to the PGS Catalog
@@ -30,8 +40,7 @@ def rest_api_call(url, endpoint, parameters=None):
 
     print("\t\t> URL: " + rest_full_url)
     try:
-        response = requests.get(rest_full_url)
-        response_json = response.json()
+        response_json = _fetch_json(rest_full_url)
         # Response with pagination
         if 'next' in response_json:
             count_items = response_json['count']
@@ -39,8 +48,7 @@ def rest_api_call(url, endpoint, parameters=None):
             # Loop over the pages
             while response_json['next'] and count_items > len(results):
                 time.sleep(1)
-                response = requests.get(response_json['next'])
-                response_json = response.json()
+                response_json = _fetch_json(response_json['next'])
                 results = results + response_json['results']
             if count_items != len(results):
                 print(f'The number of items is different than expected: {len(results)} found instead of {count_items}')
